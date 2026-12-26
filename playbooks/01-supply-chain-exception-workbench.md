@@ -1,30 +1,29 @@
-# Playbook 01: Supply Chain Exception Workbench
+# Playbook 01: Supply chain exception workbench
 
 Fictional engagement: Freight and warehouse claims triage for a regional 3PL distributor (anonymized as "Harborline Freight").
 
 Connected repositories: `../ops-copilot-workbench` and `../durable-agent-orchestrator`.
 
-Live measured numbers: see [`../results/SUMMARY.md`](../results/SUMMARY.md) (generated from raw sibling JSONLs).
+Measured numbers are in [`../results/SUMMARY.md`](../results/SUMMARY.md).
 
 ## Engagement Brief
 
-- **Buyer:** VP of Operations and Director of Accounts Payable.
-- **Problem:** Analysts manually reconcile bills of lading (BOLs), purchase orders (POs), receiving reports, and carrier invoices across four systems when freight damage or short-ship claims arrive.
-- **Target outcome:** Cut manual triage time on clean, well-documented claims while guaranteeing zero ungrounded auto-credits and zero half-committed writebacks across ERP, AP ledger, WMS, and notification systems.
-- **Non-goal:** Fully autonomous approval on ambiguous, illegible, or policy-exception claims. Those must abstain and route to a human analyst with cited evidence.
+The buyers are the VP of Operations and Director of Accounts Payable. Analysts manually reconcile bills of lading (BOLs), purchase orders (POs), receiving reports, and carrier invoices across four systems when freight damage or short-ship claims arrive.
+
+The goal is to cut manual triage time on clean, well-documented claims while keeping ungrounded auto-credits and half-committed writebacks at zero across ERP, AP ledger, WMS, and notification systems. Ambiguous, illegible, or policy-exception claims must abstain and route to a human analyst with cited evidence instead of being auto-approved.
 
 ## Discovery Notes
 
-During week-zero discovery interviews (ops leads, AP clerks, warehouse managers), four operational realities surfaced:
+Week-zero discovery interviews with ops leads, AP clerks, and warehouse managers surfaced four recurring conditions:
 
-1. **Document layout drift breaks regex pipelines.** Standard carrier forms parse cleanly with templates, but email threads, free-form prose notes, and scanned PDF remarks break field rules immediately.
-2. **Silent guessing is more expensive than abstaining.** When a required attachment is missing (for example, photo evidence or a signed receiving exception), an agent that guesses a credit decision creates downstream AP disputes and audit findings.
-3. **Partial writebacks corrupt the AP ledger.** Issuing a credit requires writing to four separate systems. When step 3 times out, a naive sequential loop leaves orphaned rows or double-posts credits on retry.
-4. **Analysts trust evidence, not confidence scores.** Reviewers only adopt triage recommendations when every extracted field points to an exact source span they can click and verify.
+1. Document layout drift breaks regex pipelines. Standard carrier forms parse cleanly with templates, while email threads, free-form prose notes, and scanned PDF remarks break field rules immediately.
+2. Silent guessing costs more than abstaining. When a required attachment is missing (for example, photo evidence or a signed receiving exception), an agent that guesses a credit decision creates downstream AP disputes and audit findings.
+3. Partial writebacks corrupt the AP ledger. Issuing a credit writes to four separate systems. When step 3 times out, a naive sequential loop leaves orphaned rows or double-posts credits on retry.
+4. Reviewers adopt triage recommendations when each extracted field links to an exact source span they can click and check, without relying on bare confidence scores.
 
 ## Pain and Quantified ROI Model
 
-All customer volume, wage, and error-cost figures below are **illustrative assumptions** for scoping a pilot, not measured client telemetry. Measured technical metrics come from [`../results/SUMMARY.md`](../results/SUMMARY.md).
+All customer volume, wage, and error-cost figures below are illustrative assumptions for scoping a pilot. Measured technical metrics come from [`../results/SUMMARY.md`](../results/SUMMARY.md).
 
 | Assumption (illustrative) | Value | Basis |
 | --- | ---: | --- |
@@ -37,17 +36,17 @@ All customer volume, wage, and error-cost figures below are **illustrative assum
 | Mean cost of a false auto-credit | $850 | Dispute + recovery assumption |
 | Mean cost of an orphaned/duplicate writeback | $140 | AP reconciliation labor assumption |
 
-**Illustrative monthly impact at 45% verified coverage:**
+Illustrative monthly impact at 45% verified coverage:
 
-- **Analyst hours saved:** `1,800 * (9.5 / 60) = 285 hrs/mo` (`$11,970/mo`, or `$143,640/yr`).
-- **Avoided false-action exposure:** Unverified direct LLM extraction took false actions on every unresolvable fixture in the synthetic benchmark (`ops-copilot-workbench`). Blocking unresolvable claims via citation verification prevents silent auto-credits from scaling with volume.
-- **Payback condition:** Pilot engineering cost must stay below ~2-3 months of steady-state savings; otherwise narrow scope to the highest-volume carrier templates first.
+- Analyst hours saved: `1,800 * (9.5 / 60) = 285 hrs/mo` (`$11,970/mo`, or `$143,640/yr`).
+- Unverified direct LLM extraction took false actions on every unresolvable fixture in the synthetic benchmark (`ops-copilot-workbench`). Blocking unresolvable claims via citation verification stops silent auto-credits from scaling with volume.
+- Pilot engineering cost must stay below ~2-3 months of steady-state savings; otherwise narrow scope to the highest-volume carrier templates first.
 
 ## Architecture Decision Record
 
-**Decision:** Use structured LLM extraction with deterministic citation-span verification, selective abstention, and Saga-based compensating writebacks.
+Decision: use structured LLM extraction with deterministic citation-span verification, selective abstention, and Saga-based compensating writebacks.
 
-**Alternative rejected:** Naive tool-calling loop that extracts fields with a prompt, skips independent span checks, and performs sequential REST writes with blind retries.
+Alternative rejected: a naive tool-calling loop that extracts fields with a prompt, skips independent span checks, and performs sequential REST writes with blind retries.
 
 | Dimension | Naive Tool Loop | Grounded Extraction + Abstention + Saga |
 | --- | --- | --- |
@@ -57,9 +56,7 @@ All customer volume, wage, and error-cost figures below are **illustrative assum
 | Auditability | Free-text explanation only | Field-level source spans linked to exact document sections |
 | Latency trade-off | Lower if skipping checks | Slower per claim on local CPU/7B models; run asynchronously behind a queue |
 
-**Measured evidence supporting this decision:** See section 2 of [`../results/SUMMARY.md`](../results/SUMMARY.md) for the exact `extraction_eval.jsonl` and `saga_chaos.jsonl` results from `../ops-copilot-workbench`.
-
-- Note the honest trade-off observed on local `llama3.2:latest`: field extraction stays high on both standard and prose layouts, while citation verification slashes false actions on unresolvable cases at the cost of lower auto-action coverage and ~22 s/case latency on a contended laptop. A faster model or batched GPU serving is required before synchronous UX.
+Section 2 of [`../results/SUMMARY.md`](../results/SUMMARY.md) holds the `extraction_eval.jsonl` and `saga_chaos.jsonl` results from `../ops-copilot-workbench`. On local `llama3.2:latest`, field extraction stays high on standard and prose layouts. Citation verification cuts false actions on unresolvable cases, with lower auto-action coverage and roughly 22 s/case latency on a contended laptop. Synchronous UX requires a faster model or batched GPU serving.
 
 ## 14-Day Pilot Schedule
 
@@ -85,11 +82,11 @@ All customer volume, wage, and error-cost figures below are **illustrative assum
 
 ## Go/No-Go Executive Readout
 
-Recommend **GO to staged pilot** only when all four conditions hold on the frozen client sample:
+Recommend GO to staged pilot only when all four conditions hold on the frozen client sample:
 
-1. **Safety:** 0% false auto-actions on unresolvable cases (with sample size and Wilson 95% upper bound reported explicitly).
-2. **Integrity:** 100% balanced ledger and 0 double charges across injected fault tests (`durable-agent-orchestrator` / `ops-copilot-workbench` harness).
-3. **Economics:** Verified auto-action coverage times net analyst time saved beats operating + hosting cost over a 90-day horizon.
-4. **Latency:** Async p95 turnaround meets the AP team's SLA (typically < 2 minutes for queue triage).
+1. 0% false auto-actions on unresolvable cases, with sample size and Wilson 95% upper bound reported explicitly.
+2. 100% balanced ledger and 0 double charges across injected fault tests (`durable-agent-orchestrator` / `ops-copilot-workbench` harness).
+3. Verified auto-action coverage times net analyst time saved beats operating and hosting cost over a 90-day horizon.
+4. Async p95 turnaround meets the AP team's SLA (typically < 2 minutes for queue triage).
 
-If condition 1 or 2 fails, hold at shadow mode. If only condition 3 misses, keep the citation-assisted UI for analysts (faster human review) instead of chasing full auto-approval.
+If condition 1 or 2 fails, hold at shadow mode. If only condition 3 misses, keep the citation-assisted UI for faster human review and leave full auto-approval off.

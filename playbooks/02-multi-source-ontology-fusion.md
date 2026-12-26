@@ -1,30 +1,29 @@
-# Playbook 02: Multi-Source Ontology Fusion
+# Playbook 02: Multi-source ontology fusion
 
 Fictional engagement: Industrial distributor master-data consolidation and credit-hold resolution (anonymized as "Ironworks Supply Group").
 
 Connected repositories: `../operational-ontology-fusion` and `../warehouse-semantic-layer-agent`.
 
-Live measured numbers: see [`../results/SUMMARY.md`](../results/SUMMARY.md) (generated from raw sibling JSONLs).
+Measured numbers are in [`../results/SUMMARY.md`](../results/SUMMARY.md).
 
 ## Engagement Brief
 
-- **Buyer:** Chief Data Officer, VP of Finance Operations, and Enterprise Architecture lead.
-- **Problem:** Customer and order history live across an acquired ERP CSV export, a CRM JSON API, free-text invoice drops, and support tickets. Conflicting IDs trigger bogus credit holds and prevent finance analysts from answering simple account exposure questions.
-- **Target outcome:** Fuse the four feeds into one governed ontology with a strict schema-drift firewall, then resolve duplicate accounts without merging legally distinct sister subsidiaries.
-- **Non-goal:** Silent auto-merging of every fuzzy pair. Unresolved grey-zone pairs must surface downstream blast radius (open orders, invoices, USD exposure) before any merge executes.
+The buyers are the Chief Data Officer, VP of Finance Operations, and Enterprise Architecture lead. Customer and order history sit across an acquired ERP CSV export, a CRM JSON API, free-text invoice drops, and support tickets. Conflicting IDs trigger bogus credit holds and block finance analysts from answering basic account exposure questions.
+
+The goal is to fuse the four feeds into one governed ontology behind a strict schema-drift firewall, then resolve duplicate accounts without merging legally distinct sister subsidiaries. Grey-zone pairs must not auto-merge silently; each unresolved pair must surface downstream blast radius (open orders, invoices, USD exposure) before any merge executes.
 
 ## Discovery Notes
 
 Brownfield inspection across ERP, CRM, PO, and ticket systems typically exposes four recurring gaps:
 
-1. **Unannounced upstream schema drift.** ERP vendors rename columns, send formatted currency strings in numeric fields, introduce duplicate primary keys, or ship truncated nightly CSV drops without notice.
-2. **No shared canonical key.** Only part of the active account book shares an exact tax ID or DUNS number. Acquisitions leave legacy prefixes, abbreviations, and typoed legal names across CRM and ERP.
-3. **Sister-subsidiary traps.** Regional divisions of the same parent company share a domain, street corridor, or parent name fragment (for example, "North America" vs. "Midwest Logistics"). Merging them crosses credit limits, legal billing entities, and contract pricing.
-4. **Raw warehouse tables confuse SQL agents.** Once fused, querying normalized raw join tables directly produces poor answer accuracy; curated SQL views and semantic contracts (as shown in `warehouse-semantic-layer-agent` / `data-analyst-agent`) are needed on top of the ontology.
+1. Unannounced upstream schema drift. ERP vendors rename columns, send formatted currency strings in numeric fields, introduce duplicate primary keys, or ship truncated nightly CSV drops without notice.
+2. Missing canonical keys. Only part of the active account book shares an exact tax ID or DUNS number. Acquisitions leave legacy prefixes, abbreviations, and typoed legal names across CRM and ERP.
+3. Sister-subsidiary traps. Regional divisions of the same parent company share a domain, street corridor, or parent name fragment (for example, "North America" vs. "Midwest Logistics"). Merging them crosses credit limits, legal billing entities, and contract pricing.
+4. Raw warehouse tables confuse SQL agents. Once fused, querying normalized raw join tables directly produces poor answer accuracy; curated SQL views and semantic contracts (as shown in `warehouse-semantic-layer-agent` / `data-analyst-agent`) are needed on top of the ontology.
 
 ## Schema-Drift Firewall SLA
 
-Before any feed enters entity resolution or analytics views, it passes a deterministic schema-drift firewall. No LLM sits on the ingestion gate.
+Before any feed enters entity resolution or analytics views, it passes a deterministic schema-drift firewall. No LLM runs during ingestion.
 
 | Check Class | Example Fault | Firewall Action | SLA Target |
 | --- | --- | --- | --- |
@@ -34,11 +33,11 @@ Before any feed enters entity resolution or analytics views, it passes a determi
 | Business invariant | Negative invoice total, zero order quantity, line-item mismatch | Flag record for AP reconciliation; exclude from credit-hold calc | Zero silent writes |
 | Completeness check | Truncated nightly feed below row-count floor | Reject swap; retain prior verified partition | Alert < 5 min |
 
-**Measured evidence:** See section 1 of [`../results/SUMMARY.md`](../results/SUMMARY.md) for the `fault_benchmark.jsonl` results from `../operational-ontology-fusion`. Across 10 synthetic fault scenarios, the raw baseline silently corrupted most bad records while the drift firewall caught every injected fault with zero silent corruption.
+Section 1 of [`../results/SUMMARY.md`](../results/SUMMARY.md) holds the `fault_benchmark.jsonl` results from `../operational-ontology-fusion`. Across 10 synthetic fault scenarios, the raw baseline silently corrupted most bad records while the drift firewall caught every injected fault with zero silent corruption.
 
 ## Entity-Resolution Blast-Radius Model
 
-Entity resolution is not symmetric. A **false negative** (failing to merge two identical records) costs manual lookup time. A **false positive** (merging two legally distinct sister subsidiaries) corrupts credit exposure, routes invoices to the wrong legal entity, and breaks tax or contract compliance.
+Entity resolution error costs are asymmetric. A false negative (failing to merge two identical records) costs manual lookup time. A false positive (merging two legally distinct sister subsidiaries) corrupts credit exposure, routes invoices to the wrong legal entity, and breaks tax or contract compliance.
 
 Use the following blast-radius formula when reviewing any candidate merge inside the grey zone:
 
@@ -58,7 +57,7 @@ Illustrative review tiers (thresholds must be tuned to client balance sheet):
 | Grey-zone hold | Fuzzy similarity in ambiguous band; LLM may propose evidence | Never auto-merge without checking parent/subsidiary distinction and blast radius |
 | Mandatory human sign-off | Any pair sharing parent domain OR > $25,000 downstream exposure | Route to Finance Master Data steward with side-by-side order/invoice diff |
 
-**Real risk measured in the sibling benchmark:** In `../operational-ontology-fusion/results/er_benchmark.jsonl`, adding an LLM tie-breaker (`llama3.2:latest`) on grey-zone pairs raised overall F1 over exact-key and Fellegi-Sunter rule baselines, **but** introduced false merges on `sister_subsidiary_trap` pairs with large downstream USD blast radius (exact counts and USD totals are printed live in [`../results/SUMMARY.md`](../results/SUMMARY.md)). That is why the LLM acts strictly as a reviewer copilot with mandatory subsidiary checks and reversible merge logs, never as an unattended merge writer.
+In `../operational-ontology-fusion/results/er_benchmark.jsonl`, adding an LLM tie-breaker (`llama3.2:latest`) on grey-zone pairs raised overall F1 over exact-key and Fellegi-Sunter rule baselines, and it also introduced false merges on `sister_subsidiary_trap` pairs with large downstream USD blast radius (exact counts and USD totals are in [`../results/SUMMARY.md`](../results/SUMMARY.md)). Because of that risk, the LLM acts as a reviewer copilot with mandatory subsidiary checks and reversible merge logs, with no unattended merge writes.
 
 ## 14-Day Pilot Schedule
 
@@ -84,9 +83,9 @@ Illustrative review tiers (thresholds must be tuned to client balance sheet):
 
 ## Go/No-Go Executive Readout
 
-Recommend **GO to phased production** only when:
+Recommend GO to phased production only when all four conditions hold:
 
-1. **Ingestion safety:** 0 silent corruptions across the client's historical fault replay and synthetic drift suite.
-2. **Merge precision:** Sister-subsidiary false-merge rate stays at 0% on the auto-merge path; grey-zone LLM suggestions remain human-reviewed until blast-radius caps are enforced.
-3. **Reversibility:** Every executed merge stores source lineage and supports one-command unmerge without orphaned orders.
-4. **Adoption:** Finance analysts resolve credit holds using the fused ontology view faster than switching across four legacy UIs.
+1. 0 silent corruptions across the client's historical fault replay and synthetic drift suite.
+2. Sister-subsidiary false-merge rate stays at 0% on the auto-merge path, and grey-zone LLM suggestions remain human-reviewed until blast-radius caps are enforced.
+3. Every executed merge stores source lineage and supports one-command unmerge without orphaned orders.
+4. Finance analysts resolve credit holds using the fused ontology view faster than switching across four legacy UIs.

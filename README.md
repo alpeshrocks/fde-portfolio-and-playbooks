@@ -4,7 +4,7 @@ This repository aggregates raw JSONL benchmark results from four Forward Deploye
 
 ## What I found
 
-The table below is generated directly by `scripts/aggregate_fde_results.py` from raw JSONL files in the sibling `results/` folders. No benchmark number is hardcoded here.
+`scripts/aggregate_fde_results.py` generates this table from raw JSONL files in the sibling `results/` folders.
 
 <!-- results:begin -->
 | Repository | Primary Measured Result | Safety / Reliability Check |
@@ -17,11 +17,11 @@ The table below is generated directly by `scripts/aggregate_fde_results.py` from
 Full tables and Wilson 95% confidence intervals are in [`results/SUMMARY.md`](results/SUMMARY.md).
 <!-- results:end -->
 
-Three findings matter most across the four repos:
+Findings across the four repos:
 
-1. **Small models help on messy text, but fail silently without deterministic gates.** Citation verification, schema-drift firewalls, and dollar-weighted promotion gates stopped silent errors where raw `llama3.2:latest` acted on unresolvable inputs or high-dollar tails.
-2. **Adding an LLM to entity resolution carries asymmetric blast radius.** In `operational-ontology-fusion`, the grey-zone LLM tie-breaker improved F1 over exact and fuzzy rules, yet falsely merged legally distinct sister subsidiaries carrying large downstream order and invoice exposure.
-3. **Golden-set regression checks miss noisy feedback patches.** In `ai-shadow-deployment-gate`, the Day-1 golden gate missed harmful patches produced from 15% noisy SME overrides because those failure patterns only appeared in later drifted slices.
+1. Small models help on messy text, though they fail silently without deterministic checks. Citation verification, schema-drift firewalls, and dollar-weighted promotion checks stopped silent errors where raw `llama3.2:latest` acted on unresolvable inputs or high-dollar tails.
+2. Adding an LLM to entity resolution introduces asymmetric blast radius. In `operational-ontology-fusion`, the grey-zone LLM tie-breaker raised F1 over exact and fuzzy rules, yet falsely merged legally distinct sister subsidiaries carrying large downstream order and invoice exposure.
+3. Golden-set regression checks miss noisy feedback patches. In `ai-shadow-deployment-gate`, the Day-1 golden check missed harmful patches produced from 15% noisy SME overrides because those failure patterns appeared only in later drifted slices.
 
 ## Quick start
 
@@ -87,14 +87,14 @@ Hardware context: sibling Ollama runs were executed on an Apple M3 MacBook (8 co
 
 ## Limits and failures seen
 
-- **Synthetic fixtures:** All underlying sibling datasets, labels, and traps were generated synthetically by a coding assistant and have not been human-reviewed. All customer scenarios and ROI assumptions in `playbooks/` are fictional and illustrative.
-- **Real bugs and drift caught during this build:** First, reading `label` instead of `model_name` from `../ai-shadow-deployment-gate/results/gate_comparison.jsonl` collapsed all pipeline variants to the same string and hid the `ROLLBACK` / `CANARY` comparison in the summary table; switching to `model_name` fixed both tables. Second, sibling raw JSONLs kept updating during this build (`ops-copilot-workbench` progressed from `n=22` to `n=30`, and `operational-ontology-fusion` began a partial `qwen2.5-coder:latest` run). Computing strictly from raw JSONLs and flagging unequal counts as `(partial)` prevents stale copied figures from leaking into summaries.
-- **Missing optional run:** `../ai-shadow-deployment-gate/results/ollama_qwen25coder.jsonl` is not present yet, so the aggregator marks it `not yet run` rather than extrapolating.
-- **Standalone CI scope:** In single-repo CI without sibling checkouts, tests validate synthetic fixtures and playbook structure, not live sibling result contents.
+- All sibling datasets, labels, and traps are synthetic, written by a coding assistant, and have not been human-reviewed. All customer scenarios and ROI assumptions in `playbooks/` are fictional and illustrative.
+- Two bugs and drift issues surfaced during this build. Reading `label` instead of `model_name` from `../ai-shadow-deployment-gate/results/gate_comparison.jsonl` collapsed every pipeline variant to the same string and hid the `ROLLBACK` / `CANARY` comparison; switching to `model_name` fixed both tables. Sibling raw JSONLs also changed while this repo was built (`ops-copilot-workbench` moved from `n=22` to `n=30`, and `operational-ontology-fusion` started a partial `qwen2.5-coder:latest` run). Computing strictly from raw JSONLs and marking unequal counts as `(partial)` keeps stale copied numbers out of summaries.
+- `../ai-shadow-deployment-gate/results/ollama_qwen25coder.jsonl` is not present yet, so the aggregator marks it `not yet run` and does not extrapolate.
+- Single-repo CI runs without sibling checkouts, so those tests check synthetic fixtures and playbook structure, not live sibling result files.
 
 ## Credits and not yet run on larger models
 
-Built as the glue layer for the four sibling FDE repositories (`operational-ontology-fusion`, `ops-copilot-workbench`, `ai-shadow-deployment-gate`, `enterprise-pii-dlp-gateway`) alongside earlier portfolio repositories (`enterprise-ops-agent`, `data-analyst-agent`, `durable-agent-orchestrator`, `agent-policy-compiler`, `mcp-fault-injection-proxy`, `warehouse-semantic-layer-agent`).
+This repository aggregates results from four sibling FDE repositories (`operational-ontology-fusion`, `ops-copilot-workbench`, `ai-shadow-deployment-gate`, `enterprise-pii-dlp-gateway`) alongside earlier portfolio repositories (`enterprise-ops-agent`, `data-analyst-agent`, `durable-agent-orchestrator`, `agent-policy-compiler`, `mcp-fault-injection-proxy`, `warehouse-semantic-layer-agent`).
 
 Not yet run on larger models (7B/14B+ across all suites):
 

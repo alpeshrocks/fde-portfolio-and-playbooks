@@ -1,30 +1,29 @@
-# Playbook 03: Regulated Dispute Shadow Rollout
+# Playbook 03: Regulated dispute shadow rollout
 
 Fictional engagement: Regulated B2B dispute automation with joint VP Operations and InfoSec sign-off (anonymized as "Meridian Commercial Payments").
 
 Connected repositories: `../ai-shadow-deployment-gate`, `../enterprise-pii-dlp-gateway`, and `../agent-policy-compiler`.
 
-Live measured numbers: see [`../results/SUMMARY.md`](../results/SUMMARY.md) (generated from raw sibling JSONLs).
+Measured numbers are in [`../results/SUMMARY.md`](../results/SUMMARY.md).
 
 ## Engagement Brief
 
-- **Buyers:** VP of Operations (throughput and unit cost) and CISO / InfoSec Lead (zero PII egress, tenant isolation, air-gapped deployability).
-- **Problem:** A legacy rules engine approves too many fraudulent or high-value edge disputes and denies valid strategic-vendor claims. Operations wants an LLM replacement, but InfoSec will not allow raw customer data outside the boundary, and Finance refuses to promote based on accuracy alone.
-- **Target outcome:** Wrap the candidate model behind a deterministic PII/DLP gateway and tenant-isolated proxy, run it in shadow mode under an asymmetric dollar-weighted gate, and promote only when both tail-risk and security gates pass.
-- **Non-goal:** Replacing human review on high-dollar tail disputes or accepting SME feedback patches directly into production prompts without regression gating.
+The buyers are the VP of Operations (throughput and unit cost) and CISO / InfoSec Lead (zero PII egress, tenant isolation, air-gapped deployability). A legacy rules engine approves too many fraudulent or high-value edge disputes and denies valid strategic-vendor claims. Operations wants an LLM replacement, InfoSec forbids raw customer data outside the boundary, and Finance refuses to promote based on accuracy alone.
+
+The goal is to wrap the candidate model behind a deterministic PII/DLP gateway and tenant-isolated proxy, run it in shadow mode under an asymmetric dollar-weighted check, and promote only when both tail-risk and security checks pass. High-dollar tail disputes stay under human review, and SME feedback patches do not go straight into production prompts without regression testing.
 
 ## Stakeholder Discovery
 
-Running joint Ops + InfoSec discovery surfaces competing constraints that must be reconciled before Day 1:
+Joint Ops and InfoSec discovery surfaces competing constraints that need resolution before Day 1:
 
-- **VP Operations:** Tracks handling time, escalation rate, and dispute leakage. Frustrated by rigid legacy rules that break during seasonal vendor grace periods and new split-invoice fraud patterns.
-- **Finance Controller:** Cares about asymmetric dollar loss. A false auto-approve loses the full claim value; a false auto-deny incurs rework plus vendor relationship cost; human review costs a flat hourly fee.
-- **InfoSec / Compliance:** Demands proof against cross-tenant cache bleed, accidental redaction of non-PII operational IDs (like IP versions or internal ticket codes), air-gapped TLS/proxy misconfigurations, and reversible tokenization before any model sees text.
-- **SME Reviewers:** Override bad decisions daily, but roughly 10-15% of fast overrides contain human noise. Blindly turning overrides into rules injects new regressions.
+- VP Operations tracks handling time, escalation rate, and dispute leakage. Rigid legacy rules break during seasonal vendor grace periods and new split-invoice fraud patterns.
+- The Finance Controller cares about asymmetric dollar loss. A false auto-approve loses the full claim value, a false auto-deny incurs rework plus vendor relationship cost, and human review costs a flat hourly fee.
+- InfoSec and Compliance require proof against cross-tenant cache bleed, accidental redaction of non-PII operational IDs (like IP versions or internal ticket codes), air-gapped TLS/proxy misconfigurations, and reversible tokenization before any model sees text.
+- SME reviewers override bad decisions daily, and roughly 10-15% of fast overrides contain human noise. Turning overrides straight into rules injects new regressions.
 
 ## Asymmetric Dollar-Weighted Expected-Loss Model
 
-Accuracy treats a $12 review error identically to a $5,300 false auto-approval. Production dispute gating must price decisions in dollars (illustrative parameters matching `ai-shadow-deployment-gate` harness defaults):
+Accuracy treats a $12 review error identically to a $5,300 false auto-approval. Production dispute routing must price decisions in dollars (illustrative parameters matching `ai-shadow-deployment-gate` harness defaults):
 
 ```text
 Cost(AUTO_APPROVE, invalid) = full_claim_value_usd
@@ -38,18 +37,18 @@ Cost(ESCALATE_TO_HUMAN, *)  = human_review_cost_usd
 | Tail loss | Invisible inside unweighted mean accuracy | Hard cap on single-case max loss (`ROLLBACK` / `HOLD` on tail violations) |
 | Distribution drift | Silent when claim sizes shift up or split-invoice fraud spikes | PSI and KS drift checks force `CANARY` or human escalation under `ALERT` |
 
-**Measured evidence:** See section 3 of [`../results/SUMMARY.md`](../results/SUMMARY.md) for the live `gate_comparison.jsonl` results from `../ai-shadow-deployment-gate`. Adding a dollar-weighted gate converts catastrophic raw tail losses into bounded review costs while explicitly restricting rollout to `CANARY` whenever distribution drift is in `ALERT`.
+Section 3 of [`../results/SUMMARY.md`](../results/SUMMARY.md) holds the `gate_comparison.jsonl` results from `../ai-shadow-deployment-gate`. Adding a dollar-weighted check turns catastrophic raw tail losses into bounded review costs and restricts rollout to `CANARY` whenever distribution drift is in `ALERT`.
 
 ## PII/DLP and Air-Gapped Security Review Checklist
 
 Every item below must pass automated verification in the client VPC before shadow traffic connects. Live benchmark evidence sits in section 4 of [`../results/SUMMARY.md`](../results/SUMMARY.md) (`../enterprise-pii-dlp-gateway`).
 
-- [ ] **Hybrid PII detection enabled** (regex + checksum/context validators, never naive regex alone to avoid flagging semantic versions, order IDs, and internal tokens as PII).
-- [ ] **Reversible tokenization verified** with zero raw SSN, email, or account values reaching the model prompt log; paired downstream utility delta measured on the target model.
-- [ ] **Strict tenant isolation** enforced on response caches, token vaults, and invalid-tenant error paths (`0` leaks across cache-collision and cross-tenant probes).
-- [ ] **Air-gapped preflight passed** (TLS CA bundle present, outbound proxy vars blocked in air-gap mode, no stray external egress hosts, local endpoint reachable).
-- [ ] **Deterministic policy compiler active** (`agent-policy-compiler`) so approval ceilings and vendor-tier rules run outside the model prompt.
-- [ ] **Audit trail immutable** storing tokenized request hash, policy verdict, model version, and final human disposition.
+- [ ] Hybrid PII detection is enabled (regex plus checksum and context validators, avoiding naive regex alone so semantic versions, order IDs, and internal tokens are not flagged as PII).
+- [ ] Reversible tokenization is verified, with zero raw SSN, email, or account values reaching the model prompt log and paired downstream utility delta measured on the target model.
+- [ ] Strict tenant isolation runs on response caches, token vaults, and invalid-tenant error paths (`0` leaks across cache-collision and cross-tenant probes).
+- [ ] Air-gapped preflight passed (TLS CA bundle present, outbound proxy vars blocked in air-gap mode, no stray external egress hosts, local endpoint reachable).
+- [ ] Deterministic policy compiler active (`agent-policy-compiler`), so approval ceilings and vendor-tier rules run outside the model prompt.
+- [ ] Audit trail is immutable and stores tokenized request hash, policy verdict, model version, and final human disposition.
 
 ## Shadow-to-Canary Promotion Rubric
 
@@ -60,20 +59,18 @@ Every item below must pass automated verification in the client VPC before shado
 | Stage 2: Bounded Canary | 5-10% low-dollar slice | Dollar-weighted gate shows positive savings vs. legacy; single-case tail cap active | Single false approval above canary cap or PSI/KS drift moves to `ALERT` |
 | Stage 3: Expanded Rollout | 25-50% eligible tiers | Bootstrap 95% CI of savings/1k strictly > $0; 14 clean days without rollback | Two consecutive weekly CI lower bounds crossing <= $0 |
 
-Note: Never promote straight from Stage 1 to 100% traffic when distribution drift is active. In the `ai-shadow-deployment-gate` benchmark, `offline_heuristic_candidate` cleared a naive 75% accuracy gate even while losing money vs. legacy; the dollar-weighted gate caught it immediately.
+Do not promote straight from Stage 1 to 100% traffic when distribution drift is active. In the `ai-shadow-deployment-gate` benchmark, `offline_heuristic_candidate` cleared a naive 75% accuracy threshold while losing money vs. legacy; the dollar-weighted check caught it immediately.
 
 ## SME Feedback Flywheel and Regression Blind-Spot Mitigation
 
-The biggest hidden risk discovered in the sibling repo build is **golden-set blind spots**:
-
-- In `../ai-shadow-deployment-gate/results/flywheel_comparison.jsonl`, when 15% of SME overrides were noisy, **the Day-1 golden regression gate missed harmful patches** because the Day-1 slice did not contain the Day-15/Day-30 failure patterns those patches broke (exact blocked/missed counts are reported live in [`../results/SUMMARY.md`](../results/SUMMARY.md)).
+A major risk found in the sibling repo build is golden-set blind spots. In `../ai-shadow-deployment-gate/results/flywheel_comparison.jsonl`, when 15% of SME overrides were noisy, the Day-1 golden regression check missed harmful patches because the Day-1 slice did not contain the Day-15/Day-30 failure patterns those patches broke (exact blocked/missed counts are in [`../results/SUMMARY.md`](../results/SUMMARY.md)).
 
 Required mitigations before automating any feedback-to-rule loop:
 
-1. **Stratified regression suite:** Every accepted patch must pass not only Day-1 clean cases, but also synthetic adversarial variants (split invoices, duplicate IDs, high-value tails, non-USD currencies).
-2. **Two-reviewer quorum:** Any rule patch changing an outcome toward `AUTO_APPROVE` requires sign-off from both Ops and Risk/Finance.
-3. **Quarantine window:** Promote accepted feedback patches into shadow mode for 72 hours before enabling them on canary traffic.
-4. **Separate safety rules from taste:** Hard fraud blocks belong in deterministic code (`agent-policy-compiler`), never in few-shot prompt examples.
+1. Every accepted patch must pass Day-1 clean cases and synthetic adversarial variants (split invoices, duplicate IDs, high-value tails, non-USD currencies).
+2. Any rule patch changing an outcome toward `AUTO_APPROVE` requires sign-off from both Ops and Risk/Finance.
+3. Accepted feedback patches sit in shadow mode for 72 hours before turning on for canary traffic.
+4. Hard fraud blocks belong in deterministic code (`agent-policy-compiler`), outside few-shot prompt examples.
 
 ## 14-Day Pilot Schedule
 
@@ -99,11 +96,11 @@ Required mitigations before automating any feedback-to-rule loop:
 
 ## Go/No-Go Executive Readout
 
-Recommend **GO to Stage 2 Bounded Canary** only when:
+Recommend GO to Stage 2 Bounded Canary only when all four conditions hold:
 
-1. **InfoSec sign-off:** Zero tenant-isolation leaks, hybrid PII detection validated against operational traps, and air-gapped preflight green.
-2. **Economic gate:** Positive net savings per 1,000 cases vs. legacy with bounded max single-case loss.
-3. **Drift discipline:** Active PSI/KS alerts restrict traffic to canary caps until drift resolves or the model is retrained/prompted.
-4. **Flywheel guardrail:** Noisy-SME patches cannot bypass an adversarial regression set that covers split-invoice and duplicate-claim failure modes.
+1. Zero tenant-isolation leaks, hybrid PII detection validated against operational traps, and air-gapped preflight green (InfoSec sign-off).
+2. Positive net savings per 1,000 cases vs. legacy with bounded max single-case loss.
+3. Active PSI/KS alerts restrict traffic to canary caps until drift resolves or the model is retrained or prompted.
+4. Noisy-SME patches cannot bypass an adversarial regression set that covers split-invoice and duplicate-claim failure modes.
 
 Until all four hold, keep the system in dark shadow mode collecting tokenized telemetry.
