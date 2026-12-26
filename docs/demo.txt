@@ -1,0 +1,21 @@
+FDE Portfolio and Playbooks - Offline Demo
+==============================================
+
+1. Cross-Repo Results Snapshot
+------------------------------
+| Repository | Primary Measured Result | Safety / Reliability Check |
+| --- | --- | --- |
+| `operational-ontology-fusion` | ER F1 0.684 (exact) to 0.980 (hybrid); sister-trap FP 3/40 ($621,212 blast) | Drift firewall silent corruption 0/21 vs. 19/21 baseline |
+| `ops-copilot-workbench` | False actions on unresolvable: 8/8 (direct) to 0/8 (verified, n=30) | Saga integrity 100/100 vs. 62/100 naive |
+| `ai-shadow-deployment-gate` | Raw ROLLBACK (-$100,790/1k, max loss $5,387); gated CANARY ($196,971/1k, max loss $12) | Flywheel 15% noisy: 0/2 harmful blocked (2 missed); Qwen run: ok |
+| `enterprise-pii-dlp-gateway` | PII F1 53.1% (regex, 130/160 traps) to 100.0% (hybrid, 0/160 traps) | Tenant leaks 34/40 (shared) to 0/40 (isolated); preflight 12/12 |
+
+Full tables and Wilson 95% confidence intervals are in [`results/SUMMARY.md`](results/SUMMARY.md).
+
+2. Playbook Structure Check
+---------------------------
+- 01-supply-chain-exception-workbench.md: OK (7 required sections)
+- 02-multi-source-ontology-fusion.md: OK (7 required sections)
+- 03-regulated-dispute-shadow-rollout.md: OK (9 required sections)
+
+Playbook verification PASSED: 3/3 valid.
